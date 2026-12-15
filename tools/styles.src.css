@@ -1,0 +1,157 @@
+/* Source for styles.css. Rebuild after changing classes in index.html or js/:
+ *   cd tools && npx tailwindcss -c tailwind.config.js -i styles.src.css -o ../styles.css --minify */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --accent: #B8F226;
+  --accent-fg: #0D0E10;
+  --bg-app: #0D0E10;
+  --bg-card: #16181C;
+  --bg-card-2: #1E2127;
+  --border-subtle: #262930;
+  --text-primary: #F4F5F7;
+  --text-secondary: #9CA3AF;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+html.light {
+  --bg-app: #F3F4F6;
+  --bg-card: #FFFFFF;
+  --bg-card-2: #F9FAFB;
+  --border-subtle: #E5E7EB;
+  --text-primary: #111827;
+  --text-secondary: #6B7280;
+}
+
+html, body { height: 100%; }
+
+body {
+  background-color: var(--bg-app);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  overscroll-behavior: none;
+}
+
+@media (min-width: 640px) { body { background-color: #050507; } }
+
+#app { height: 100dvh; }
+@media (min-width: 640px) { #app { height: 850px; } }
+
+/* Room for the iPhone notch / Dynamic Island and the home indicator. */
+#screen-container { padding-top: var(--safe-top); }
+#bottom-nav { padding-bottom: max(0.5rem, var(--safe-bottom)); }
+#toast { bottom: calc(5.5rem + var(--safe-bottom)); }
+.sheet { padding-bottom: var(--safe-bottom); max-height: calc(100% - var(--safe-top) - 0.5rem); }
+
+.app-shell { background-color: var(--bg-app); color: var(--text-primary); border-color: var(--border-subtle); }
+.card-surface { background-color: var(--bg-card); border: 1px solid var(--border-subtle); }
+.card-surface-2 { background-color: var(--bg-card-2); border: 1px solid var(--border-subtle); }
+.accent-bg { background-color: var(--accent); color: var(--accent-fg); }
+.accent-text { color: var(--accent); }
+.accent-border { border-color: var(--accent); }
+.muted { color: var(--text-secondary); }
+.divider > * + * { border-top: 1px solid var(--border-subtle); }
+
+/* Light theme: the dark-first utility colours need lighter counterparts. */
+html.light .text-gray-300, html.light .text-gray-200 { color: #374151; }
+html.light .text-gray-400, html.light .text-gray-500 { color: #6B7280; }
+html.light .text-white { color: #111827; }
+html.light .accent-bg, html.light .accent-bg .text-white { color: var(--accent-fg); }
+html.light .accent-text { color: color-mix(in srgb, var(--accent) 50%, #111827); }
+html.light .accent-bg.accent-text, html.light .accent-bg .accent-text { color: var(--accent-fg); }
+html.light .bg-white\/5, html.light .bg-white\/10 { background-color: rgba(17, 24, 39, 0.06); }
+html.light .bg-black\/40 { background-color: rgba(17, 24, 39, 0.08); }
+html.light .border-gray-700, html.light .border-gray-800 { border-color: var(--border-subtle); }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* iOS zooms into inputs smaller than 16px; keep them at 16px and scale the look instead. */
+input, select, textarea { font-size: 16px !important; color: inherit; }
+input[type="time"], input[type="date"] { min-height: 2rem; -webkit-appearance: none; appearance: none; }
+input[type="time"]::-webkit-calendar-picker-indicator,
+input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.8); }
+html.light input[type="time"]::-webkit-calendar-picker-indicator,
+html.light input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(0.2); }
+select option { color: #111827; }
+
+button { touch-action: manipulation; }
+button:disabled { opacity: 0.45; }
+
+/* ---- the Android look: shared tokens and components ---------------------------------------- */
+:root {
+  --bg: var(--bg-app);
+  --border: var(--border-subtle);
+  --text-muted: var(--text-secondary);
+  --text-faint: #6B7280;
+  --accent-ink: var(--accent);
+}
+html.light {
+  --text-faint: #9CA3AF;
+  /* Bright accents are hard to read on white: darker text in the accent's hue. */
+  --accent-ink: color-mix(in srgb, var(--accent) 45%, #111827);
+}
+.accent-ink { color: var(--accent-ink); }
+.accent-soft { background-color: color-mix(in srgb, var(--accent) 14%, transparent); }
+.faint { color: var(--text-faint); }
+.card2 { background-color: var(--bg-card-2); }
+.border-subtle { border-color: var(--border-subtle); }
+.bg-subtle { background-color: var(--border-subtle); }
+.divide > * + * { border-top: 1px solid var(--border-subtle); }
+[dir="rtl"] .rtl-flip { transform: scaleX(-1); }
+
+.field {
+  background-color: var(--bg-card-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  padding: 0.55rem 0.75rem;
+  color: var(--text-primary);
+  outline: none;
+  min-width: 0;
+}
+.field:focus { border-color: var(--accent); }
+.field::placeholder { color: var(--text-faint); }
+textarea.field { resize: none; line-height: 1.35; }
+
+.switch { position: relative; width: 46px; height: 28px; border-radius: 999px; background: var(--border-subtle); transition: background 0.15s; }
+.switch > span { position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform 0.15s; }
+.switch.on { background: var(--accent); }
+.switch.on > span { transform: translateX(18px); }
+[dir="rtl"] .switch.on > span { transform: translateX(-18px); }
+
+@keyframes progress-slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.progress-slide { animation: progress-slide 1.2s ease-in-out infinite; }
+
+#dialog-root, #lock-root { padding-top: var(--safe-top); padding-bottom: var(--safe-bottom); }
+
+/* The Excel look-alike in the export preview. */
+.xl-sheet { border-collapse: collapse; font: 12px Calibri, Arial, sans-serif; color: #111; }
+.xl-sheet th { background: #F3F4F6; color: #6B7280; font-weight: 400; border: 1px solid #E5E7EB; padding: 2px 6px; }
+.xl-sheet td { border: 1px solid #F1F2F4; padding: 3px 6px; vertical-align: middle; white-space: nowrap; }
+.xl-sheet td.g { border: 1px solid #808590; text-align: center; white-space: normal; }
+.xl-sheet td.b { font-weight: 700; }
+.xl-sheet td.h { background: #E2E4E9; }
+
+/* Reports: the divider between the report formats and the monthly timesheet. */
+.format-divider { display: flex; align-items: center; gap: 10px; padding: 10px 2px 2px; }
+.format-divider-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--tint) 55%, transparent)); }
+.format-divider-line.flip { background: linear-gradient(90deg, color-mix(in srgb, var(--tint) 55%, transparent), transparent); }
+[dir="rtl"] .format-divider-line { transform: scaleX(-1); }
+.format-divider-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tint) 35%, transparent);
+}
+html.light .format-divider-badge { color: color-mix(in srgb, var(--tint) 70%, #111827); }
+
+/* Dropdowns: room for the colour dot and the chevron (the .field padding would otherwise win). */
+.field.ps-7 { padding-inline-start: 1.75rem; }
+.field.pe-8 { padding-inline-end: 2rem; }

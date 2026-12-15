@@ -50,14 +50,25 @@ function timesheetRange() {
       { pad: 'px-3 py-2.5', cls: 'space-y-1' }) + '</div>';
 }
 
+/** Export records (the default) or the dashboard, as two tabs under the Reports header. */
+function reportsTabs() {
+  var cur = V.reportsTab === 'DASH' ? 'DASH' : 'EXPORT';
+  var tab = function (id, ic, label) {
+    var sel = cur === id;
+    return '<button type="button" role="tab" aria-selected="' + sel + '" onclick="' + on(function () { if (V.reportsTab !== id) { V.reportsTab = id; render(); var sc = document.getElementById('screen-container'); if (sc) sc.scrollTop = 0; } }) + '" class="flex-1 rounded-[13px] py-2.5 text-[13px] font-bold inline-flex items-center justify-center gap-2 ' + (sel ? 'accent-bg' : 'muted') + '">' + icon(ic, 'w-4 h-4') + '<span>' + T(label) + '</span></button>';
+  };
+  return '<div role="tablist" class="card-surface rounded-[16px] p-1 flex gap-1">' + tab('EXPORT', 'file-down', 'Export records') + tab('DASH', 'layout-dashboard', 'Dashboard') + '</div>';
+}
+
 function renderReportsScreen() {
+  if (V.reportsTab === 'DASH') return '<div class="p-4 space-y-4">' + screenHeader('Reports') + reportsTabs() + renderDashboard() + '</div>';
   // A timesheet saved with another range (or from an older version) snaps to its whole month.
   var fixed = timesheetMonth(S.export, S.settings);
   if (fixed !== S.export) { S = JC.cp(S, { export: fixed }); save(); }
   var prefs = S.export;
   var r = Report(S);
   var isTimesheet = prefs.format === 'TIMESHEET';
-  var html = screenHeader('Export & reports', null, iconSquare('sliders-horizontal', 'Preview report', openExportPreview));
+  var html = screenHeader('Reports', null, iconSquare('sliders-horizontal', 'Preview report', openExportPreview)) + reportsTabs();
 
   if (isTimesheet) html += timesheetRange();
   else html += '<div class="space-y-2">' + sectionLabel('Range') + segmented(RANGE_OPTIONS, prefs.range, function (v) { updateExport(function (p) { return JC.cp(p, { range: v }); }); }) +

@@ -582,29 +582,48 @@ function pickImport() {
 function columnLetter(i) { var n = i + 1, s = ''; while (n > 0) { var r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }
 
 function openImport(session) {
-  var s = session;
+  var cols0 = Object.assign({}, session.mapping.columns); delete cols0.CLIENT;
+  var s = Object.assign({}, session, { mapping: { headerRow: session.mapping.headerRow, columns: cols0 }, defaultClient: null });
   var setS = function (patch) { s = Object.assign({}, s, patch); refreshSheet(); };
   openSheet(function () {
-    var plan = Importer.plan(S, s);
+    var chosen = !!s.defaultClient;
+    // Until a client is picked the counts are worked out against a stand-in name, and Import stays off.
+    var plan = Importer.plan(S, chosen ? s : Object.assign({}, s, { defaultClient: Importer.DEFAULT_CLIENT }));
     var table = s.tables[s.tableIndex];
     var headers = table.rows[s.mapping.headerRow] || [];
     var dataRows = table.rows.slice(s.mapping.headerRow + 1);
     var width = Math.max.apply(null, table.rows.map(function (r) { return r.length; }).concat([0]));
-    var canImport = plan.entries.length > 0;
+    var canImport = chosen && plan.entries.length > 0;
     var n = plan.entries.length;
     var confirm = function () {
+      if (!chosen) { toast(tr('Choose a client first'), true); return; }
       if (!plan.entries.length) { toast(tr('There are no new entries to import')); return; }
       update(function (d) { return Importer.apply(d, plan); });
       closeSheet();
       V.tab = 'TIMESHEETS'; V.calendarMode = false; render();
       toast(JC.fmt(n === 1 ? 'Imported {0} entry ({1})' : 'Imported {0} entries ({1})', n, JC.formatMinutes(plan.totalMinutes)));
     };
+    var newClient = function () {
+      dialog({ title: 'New client', body: 'The imported hours go to this client.', input: { placeholder: 'Client name', required: true },
+        actions: [{ label: 'Cancel', tone: 'muted' }, { label: 'Use this client', needsText: true, fn: function (name) { name = String(name || '').trim(); if (name) setS({ defaultClient: name, defaultProject: Importer.DEFAULT_PROJECT }); } }] });
+    };
+    var pickClient = function () {
+      var copts = activeClients().map(function (c) { return { id: c.name, name: c.name, color: colorOf(c), raw: true }; });
+      var known = S.clients.some(function (c) { return chosen && c.name.toLowerCase() === String(s.defaultClient).toLowerCase(); });
+      if (chosen && !known) copts.push({ id: s.defaultClient, name: JC.fmt('New client “{0}”', s.defaultClient), raw: true });
+      return '<div class="card-surface rounded-[18px] p-3.5 space-y-2.5"' + (chosen ? '' : ' style="border-color:#FBBF24"') + '>' +
+        '<div class="flex items-center gap-2">' + iconChip('user-round', chosen ? PAL.green : PAL.amber, 32) +
+        '<div class="flex-1 min-w-0"><p class="text-sm font-bold">' + T('Import into client') + '</p><p class="text-xs ' + (chosen ? 'muted' : 'text-amber-400') + '">' +
+        T(chosen ? 'Every row goes to this client' : 'Choose a client first') + '</p></div></div>' +
+        '<div class="flex items-center gap-2">' + (copts.length ? dropdown(copts, s.defaultClient, function (v) { setS({ defaultClient: v, defaultProject: Importer.DEFAULT_PROJECT }); }, 'flex-1', 'Choose client') : '') +
+        textAction('New client', newClient, 'text-sm accent-ink shrink-0') + '</div></div>';
+    };
     var summary = function (label, value) { return '<div class="flex gap-2 text-[13px]"><span class="muted min-w-[96px]">' + T(label) + '</span><span class="font-semibold flex-1">' + esc(value) + '</span></div>'; };
-    var html = card('<p class="text-[15px] font-bold line-clamp-2">' + esc(s.fileName) + '</p><p class="text-xs muted">' + F('{0} rows · headers on row {1}', plan.dataRows, s.mapping.headerRow + 1) + (s.tables.length > 1 ? ' · ' + esc(table.name) : '') + '</p>' +
+    var html = pickClient() + card('<p class="text-[15px] font-bold line-clamp-2">' + esc(s.fileName) + '</p><p class="text-xs muted">' + F('{0} rows · headers on row {1}', plan.dataRows, s.mapping.headerRow + 1) + (s.tables.length > 1 ? ' · ' + esc(table.name) : '') + '</p>' +
       (s.tables.length > 1 ? dropdown(s.tables.map(function (t, i) { return { id: String(i), name: t.name + ' (' + t.rows.length + ')', raw: true }; }), String(s.tableIndex), function (v) { s = Importer.session(s.fileName, s.tables, Number(v)); refreshSheet(); }) : ''), { cls: 'space-y-1' });
-    html += card('<p class="text-lg font-bold ' + (canImport ? 'accent-ink' : '') + '">' + (canImport ? F(n === 1 ? '{0} new entry · {1}' : '{0} new entries · {1}', n, JC.formatMinutes(plan.totalMinutes)) : T('No new entries')) + '</p>' +
-      (plan.newClients.length ? summary('New clients', plan.newClients.map(function (c) { return c.name; }).join(', ')) : '') +
-      (plan.newProjects.length ? summary('New projects', plan.newProjects.map(function (p) { var c = plan.newClients.concat(S.clients).find(function (x) { return x.id === p.clientId; }); return p.name + ' (' + (c ? c.name : '') + ')'; }).join(', ')) : '') +
+    html += card('<p class="text-lg font-bold ' + (canImport ? 'accent-ink' : '') + '">' + (n > 0 ? F(n === 1 ? '{0} new entry · {1}' : '{0} new entries · {1}', n, JC.formatMinutes(plan.totalMinutes)) : T('No new entries')) + '</p>' +
+      (chosen && plan.newClients.length ? summary('New clients', plan.newClients.map(function (c) { return c.name; }).join(', ')) : '') +
+      (chosen && plan.newProjects.length ? summary('New projects', plan.newProjects.map(function (p) { var c = plan.newClients.concat(S.clients).find(function (x) { return x.id === p.clientId; }); return p.name + ' (' + (c ? c.name : '') + ')'; }).join(', ')) : '') +
       (plan.duplicates ? summary('Skipped', JC.fmt(plan.duplicates === 1 ? '{0} row is already in JiksChrono' : '{0} rows are already in JiksChrono', plan.duplicates)) : '') +
       (plan.issues.length ? '<div class="border-t border-subtle"></div><p class="text-[13px] text-amber-400 font-semibold">' + F(plan.issues.length === 1 ? "{0} row can't be read and will be left out" : "{0} rows can't be read and will be left out", plan.issues.length) + '</p>' +
         plan.issues.slice(0, 5).map(function (x) { return '<p class="text-xs muted">' + esc(JC.fmt('Row {0}', x.row) + ': ' + x.message) + '</p>'; }).join('') +
@@ -612,8 +631,8 @@ function openImport(session) {
     if (Importer.dateOrderIsAmbiguous(Importer.dateValues(s))) {
       html += sectionLabel('How are dates written?') + segmented([[true, 'Day first (31/12)'], [false, 'Month first (12/31)']], s.dayFirst, function (v) { setS({ dayFirst: v }); });
     }
-    var noClient = s.mapping.columns.CLIENT == null, noProject = s.mapping.columns.PROJECT == null;
-    if (noClient || noProject) {
+    var noClient = false, noProject = s.mapping.columns.PROJECT == null;
+    if (chosen && noProject) {
       var rows = '';
       var existing = S.clients.find(function (c) { return c.name.toLowerCase() === String(s.defaultClient).toLowerCase(); });
       if (noClient) {
@@ -632,7 +651,7 @@ function openImport(session) {
     var colOpts = [{ id: 'none', name: 'Not in file' }];
     for (var i = 0; i < width; i++) colOpts.push({ id: String(i), name: columnLetter(i) + ' · ' + (String(headers[i] || '').trim() || tr('(no header)')), raw: true });
     html += sectionLabel('Columns') + '<p class="text-xs muted">' + T('Needs a date, plus a duration or start and end times. Correct any column that was matched wrongly.') + '</p>' +
-      card(Importer.FIELDS.map(function (f, idx) {
+      card(Importer.FIELDS.filter(function (f) { return f.id !== 'CLIENT'; }).map(function (f, idx) {
         var col = s.mapping.columns[f.id];
         var sample = col == null ? null : (dataRows.map(function (r) { return String(r[col] || '').trim(); }).find(Boolean) || null);
         return (idx ? '<div class="border-t border-subtle"></div>' : '') + labeledRow(f.label, sample ? JC.fmt('e.g. {0}', sample) : tr(col == null ? 'Not used' : 'Empty'),
@@ -653,7 +672,7 @@ function openImport(session) {
           (e.notes ? '<p class="text-xs faint line-clamp-2">' + esc(e.notes) + '</p>' : ''), { pad: 'p-3', cls: 'space-y-0.5' });
       }).join('') + (plan.entries.length > 5 ? '<p class="text-xs faint">' + F('…and {0} more', plan.entries.length - 5) + '</p>' : '');
     }
-    html += canImport ? accentBtn(n === 1 ? JC.fmt('Import {0} entry', n) : JC.fmt('Import {0} entries', n), confirm, 'download', 'w-full py-3.5')
+    html += !chosen ? '<p class="text-center text-sm text-amber-400 py-3">' + T('Choose a client first') + '</p>' : canImport ? accentBtn(n === 1 ? JC.fmt('Import {0} entry', n) : JC.fmt('Import {0} entries', n), confirm, 'download', 'w-full py-3.5')
       : '<p class="text-center text-sm muted py-3">' + T('Nothing to import') + '</p>';
     return sheetHeader('Import spreadsheet', closeSheet, 'Import', confirm) + sheetBody(html, 'space-y-3');
   });

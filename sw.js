@@ -4,7 +4,7 @@
 
 importScripts('./js/strings.js', './js/i18n.js', './js/config.js', './js/core.js', './js/store.js');
 
-var CACHE_VERSION = 'jikschrono-v1.1.3';
+var CACHE_VERSION = 'jikschrono-v1.1.4';
 var APP_SHELL = [
   './',
   './index.html',
@@ -21,6 +21,7 @@ var APP_SHELL = [
   './js/importer.js',
   './js/shifts.js',
   './js/reports.js',
+  './js/dashboard.js',
   './js/export.js',
   './js/reminders.js',
   './vendor/lucide.min.js',

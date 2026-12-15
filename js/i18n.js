@@ -12,13 +12,57 @@
     'Monthly record': ['Monatsnachweis', 'سجل شهري'],
     'A timesheet always covers one whole month': ['Ein Stundennachweis umfasst immer einen ganzen Monat', 'يغطي كشف الساعات دائمًا شهرًا كاملًا'],
     'This month': ['Dieser Monat', 'هذا الشهر'],
+    "{0} day": ["{0} Tag", "{0} يوم"],
+    "{0} days": ["{0} Tage", "{0} أيام"],
+    "New": ["Neu","جديد"],
+    "Previous period": ["Vorheriger Zeitraum","الفترة السابقة"],
+    "No time recorded": ["Keine Zeit erfasst","لم يُسجَّل وقت"],
+    "vs previous": ["im Vergleich zum Vorzeitraum","مقارنةً بالفترة السابقة"],
+    "Average hourly rate": ["Durchschnittlicher Stundensatz","متوسط الأجر بالساعة"],
+    "Compare by": ["Vergleichen nach","المقارنة حسب"],
+    "Clients compared": ["Kunden im Vergleich","مقارنة العملاء"],
+    "No time recorded in this period.": ["In diesem Zeitraum wurde keine Zeit erfasst.","لم يُسجَّل وقت في هذه الفترة."],
+    "This period": ["Dieser Zeitraum","هذه الفترة"],
+    "No project time in this period.": ["Keine Projektzeit in diesem Zeitraum.","لا وقت للمشاريع في هذه الفترة."],
+    "Trend": ["Verlauf","الاتجاه"],
+    "Days off & absences": ["Freie Tage & Abwesenheiten","أيام الإجازة والغياب"],
+    "No sick days, vacation or days off in these periods.": ["Keine Krankheits-, Urlaubs- oder freien Tage in diesen Zeiträumen.","لا أيام مرض أو إجازة أو عطلة في هذه الفترات."],
+    "Worked {0} of {1} target": ["{0} von {1} Soll gearbeitet","عملت {0} من هدف {1}"],
+    "{0} credited for days off": ["{0} für freie Tage angerechnet","{0} محتسبة لأيام الإجازة"],
+    "Balance {0}": ["Saldo {0}","الرصيد {0}"],
+    "Targets & planned vs actual": ["Soll & Geplant vs. Ist","الأهداف والمخطط مقابل الفعلي"],
+    "Quarter": ["Quartal","ربع سنة"],
+    "Previous": ["Vorher","السابق"],
+    "Last year": ["Vorjahr","العام الماضي"],
+    "Year to date": ["Jahr bis heute","منذ بداية العام"],
+    "Rate": ["Satz","الأجر"],
+    "Share": ["Anteil","الحصة"],
+    "Export records": ["Datensätze exportieren","تصدير السجلات"],
+    "Dashboard": ["Dashboard","لوحة المعلومات"],
+    "Next": ["Weiter","التالي"],
+    "Import into client": ["Import für Kunde","الاستيراد إلى العميل"],
+    "Every row goes to this client": ["Jede Zeile geht an diesen Kunden","كل الصفوف تذهب إلى هذا العميل"],
+    "Choose a client first": ["Zuerst einen Kunden wählen","اختر عميلًا أولًا"],
+    "Use this client": ["Diesen Kunden verwenden","استخدم هذا العميل"],
+    "The imported hours go to this client.": ["Die importierten Stunden gehen an diesen Kunden.","تذهب الساعات المستوردة إلى هذا العميل."],
+    "Per day": ["Pro Tag","يوميًا"],
+    "Per week": ["Pro Woche","أسبوعيًا"],
+    "Per month": ["Pro Monat","شهريًا"],
+    "Top projects across clients": ["Top-Projekte aller Kunden","أهم المشاريع عبر العملاء"],
+    "Projects compared": ["Projekte im Vergleich","مقارنة المشاريع"],
+    "Tap a client to see its projects. The thin mark shows the previous period.": ["Tippe auf einen Kunden, um seine Projekte zu sehen. Die dünne Markierung zeigt den Vorzeitraum.","اضغط على عميل لرؤية مشاريعه. العلامة الرفيعة تُظهر الفترة السابقة."],
+    "Hours, share of the client’s time, earnings and the effective hourly rate of each project.": ["Stunden, Anteil an der Zeit des Kunden, Einnahmen und effektiver Stundensatz je Projekt.","الساعات وحصة وقت العميل والأرباح والأجر الفعلي بالساعة لكل مشروع."],
+    "Days per kind: this period, the one before, the same period last year and the year so far.": ["Tage je Art: dieser Zeitraum, der vorige, derselbe Zeitraum im Vorjahr und das Jahr bisher.","الأيام حسب النوع: هذه الفترة والسابقة ونفس الفترة من العام الماضي والعام حتى الآن."],
+    "Days this period (top bar) and the period before (faded). Tap a client for more spans.": ["Tage in diesem Zeitraum (oberer Balken) und im vorigen (blass). Tippe auf einen Kunden für mehr Zeiträume.","أيام هذه الفترة (الشريط العلوي) والفترة السابقة (باهت). اضغط على عميل لمزيد من الفترات."],
+    "Worked so far against each client’s target (the dark mark), and planned shifts against recorded time.": ["Bisher gearbeitet im Vergleich zum Soll jedes Kunden (dunkle Markierung) und geplante Schichten im Vergleich zur erfassten Zeit.","ما عملته حتى الآن مقابل هدف كل عميل (العلامة الداكنة)، والورديات المخططة مقابل الوقت المسجّل."],
   };
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function buildTemplates() {
-    templates = Object.keys(all()).filter((k) => k.indexOf('{0}') >= 0).map((key) => {
+    const src = Object.assign({}, EXTRA, all());
+    templates = Object.keys(src).filter((k) => k.indexOf('{0}') >= 0).map((key) => {
       const pattern = key.split(/\{\d\}/).map(escRe).join('(.+?)');
-      return { re: new RegExp('^' + pattern + '$', 's'), tr: all()[key], weight: key.replace(/\{\d\}/g, '').length };
+      return { re: new RegExp('^' + pattern + '$', 's'), tr: src[key], weight: key.replace(/\{\d\}/g, '').length };
     }).sort((a, b) => b.weight - a.weight);
   }
   const pick = (pair) => (lang === 'DE' ? pair[0] : pair[1]);
@@ -53,7 +97,8 @@
     },
     /** A known phrase with {0}, {1}… filled in, e.g. format("Starts at {0}", "07:00"). */
     format(key, ...args) {
-      let out = lang === 'EN' || !all()[key] ? key : pick(all()[key]);
+      const pair = all()[key] || EXTRA[key];
+      let out = lang === 'EN' || !pair ? key : pick(pair);
       args.forEach((a, i) => { out = out.split('{' + i + '}').join(String(a)); });
       return out;
     },
