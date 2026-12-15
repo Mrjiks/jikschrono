@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Security policy: only this site's own files load, and the only servers the app may contact are
+       the JiksChrono reminder server and date.nager.at (public holidays). ('unsafe-inline' scripts are needed for the app's buttons;
+       everything typed in is escaped before it is shown.) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://push.jikschrono.workers.dev https://date.nager.at; worker-src 'self'; manifest-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="referrer" content="no-referrer" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <title>JiksChrono</title>
+  <meta name="description" content="Client & project time tracker with shift reminders. Your data stays on your phone." />
+  <meta name="theme-color" content="#0D0E10" />
+
+  <!-- iPhone home-screen app -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="JiksChrono" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+
+  <link rel="stylesheet" href="styles.css" />
+  <script src="vendor/lucide.min.js" defer></script>
+  <script src="js/strings.js" defer></script>
+  <script src="js/i18n.js" defer></script>
+  <script src="js/config.js" defer></script>
+  <script src="js/core.js" defer></script>
+  <script src="js/store.js" defer></script>
+  <script src="js/app.js" defer></script>
+  <script src="js/screens.js" defer></script>
+  <script src="js/sheets.js" defer></script>
+  <script src="js/importer.js" defer></script>
+  <script src="js/shifts.js" defer></script>
+  <script src="js/reports.js" defer></script>
+  <script src="js/export.js" defer></script>
+  <script src="js/reminders.js" defer></script>
+</head>
+<body class="flex items-stretch justify-center sm:items-center sm:p-4">
+  <div id="app" class="app-shell relative w-full max-w-md flex flex-col overflow-hidden sm:h-[850px] sm:rounded-[38px] sm:border-[3px] sm:shadow-2xl">
+    <div id="screen-container" class="flex-1 overflow-y-auto no-scrollbar">
+      <div class="p-8 text-center text-sm text-gray-400">Loading…</div>
+    </div>
+
+    <nav id="bottom-nav" class="card-surface border-t px-1 pt-1.5 flex items-center justify-around z-30 shrink-0"></nav>
+
+    <div id="modal-root" class="hidden absolute inset-0 z-40 bg-black/75 flex flex-col justify-end sm:justify-center"></div>
+
+    <div id="dialog-root" class="hidden absolute inset-0 z-50 bg-black/60 flex items-center justify-center p-6"></div>
+
+    <div id="lock-root" class="hidden absolute inset-0 z-[70] app-shell"></div>
+
+    <div id="toast" class="pointer-events-none opacity-0 transition-all duration-300 translate-y-3 absolute left-4 right-4 z-[65] flex justify-center">
+      <div id="toast-inner" class="card-surface-2 px-4 py-3 rounded-2xl shadow-xl border accent-border flex items-center gap-2.5 text-sm font-medium"></div>
+    </div>
+  </div>
+  <noscript><p style="padding:2rem;color:#fff">JiksChrono needs JavaScript.</p></noscript>
+</body>
+</html>
