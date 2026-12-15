@@ -19,13 +19,22 @@ function renderReportsScreen() {
 
   html += plannedVsActual(r.start, r.end);
 
-  html += '<div class="space-y-2">' + sectionLabel('Format') + '<div class="grid grid-cols-2 gap-2.5">' + JC.FORMATS.map(function (f) {
+  var tsFor = JC.client(S, prefs.timesheetClientId) || S.clients[0];
+  var formatCard = function (f, wide) {
     var info = FORMAT_INFO[f], sel = f === prefs.format;
-    return '<button type="button" role="radio" aria-checked="' + sel + '" onclick="' + on(function () { updateExport(function (p) { return JC.cp(p, { format: f }); }); }) + '" class="card-surface rounded-[18px] p-3 flex items-center gap-2.5 text-start"' +
+    return '<button type="button" role="radio" aria-checked="' + sel + '" onclick="' + on(function () { updateExport(function (p) { return JC.cp(p, { format: f }); }); }) + '" class="card-surface rounded-[18px] ' + (wide ? 'p-3.5' : 'p-3') + ' flex items-center gap-2.5 text-start w-full"' +
       (sel ? ' style="border-color:var(--accent);background-image:linear-gradient(color-mix(in srgb, var(--accent) 6%, transparent),color-mix(in srgb, var(--accent) 6%, transparent))"' : '') + '>' +
-      iconChip(info.icon, info.color) + '<span class="flex-1 min-w-0"><span class="block text-[13px] font-bold truncate">' + T(info.title) + '</span><span class="block text-[11px] muted truncate">' + T(info.sub) + '</span></span>' +
+      iconChip(info.icon, info.color, wide ? 42 : 36) + '<span class="flex-1 min-w-0"><span class="block ' + (wide ? 'text-sm' : 'text-[13px]') + ' font-bold truncate">' + T(info.title) + '</span><span class="block text-[11px] muted truncate">' + (wide && tsFor ? esc(tr('For') + ' ' + tsFor.name + ' · PDF') : T(info.sub)) +'</span></span>' +
       '<span class="w-[18px] h-[18px] rounded-full border-[1.5px] flex items-center justify-center shrink-0" style="border-color:' + (sel ? 'var(--accent)' : 'var(--text-faint)') + '">' + (sel ? '<span class="w-[9px] h-[9px] rounded-full accent-bg"></span>' : '') + '</span></button>';
-  }).join('') + '</div></div>';
+  };
+  var tsInfo = FORMAT_INFO.TIMESHEET;
+  html += '<div class="space-y-2">' + sectionLabel('Format') +
+    '<div class="grid grid-cols-2 gap-2.5">' + JC.FORMATS.filter(function (f) { return f !== 'TIMESHEET'; }).map(function (f) { return formatCard(f); }).join('') + '</div>' +
+    // A soft rule with a labelled badge: the timesheet is its own kind of export, not another report.
+    '<div class="format-divider" role="separator" style="--tint:' + tsInfo.color + '"><span class="format-divider-line"></span>' +
+      '<span class="format-divider-badge">' + icon(tsInfo.icon, 'w-3.5 h-3.5') + '<span>' + T('Monthly record') + '</span></span>' +
+      '<span class="format-divider-line flip"></span></div>' +
+    formatCard('TIMESHEET', true) + '</div>';
 
   if (isTimesheet) html += timesheetOptions();
   else html += '<div class="space-y-2">' + sectionLabel('What to include') + includeCard(prefs) + '</div>';

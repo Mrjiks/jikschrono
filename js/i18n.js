@@ -7,6 +7,8 @@
   let cache = new Map();
   let templates = null;
   const all = () => root.JC_STRINGS || {};
+  // Phrases only the iPhone app uses (not in the Android Strings.kt).
+  const EXTRA = { 'Monthly record': ['Monatsnachweis', 'سجل شهري'] };
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function buildTemplates() {
@@ -18,7 +20,7 @@
   const pick = (pair) => (lang === 'DE' ? pair[0] : pair[1]);
 
   function translate(text) {
-    const hit = all()[text];
+    const hit = all()[text] || EXTRA[text];
     if (hit && text.indexOf('{0}') < 0) return pick(hit);
     if (!templates) buildTemplates();
     for (const t of templates) {
