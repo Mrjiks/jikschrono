@@ -78,7 +78,6 @@ function renderReportsScreen() {
       : '<div class="flex items-center gap-2"><p class="flex-1 text-[13px] font-semibold">' + esc(r.periodLabel) + '</p>' +
         textAction('Pick dates', function () { updateExport(function (p) { return JC.cp(p, { range: 'CUSTOM', customStart: r.start, customEnd: r.end }); }); }, 'text-sm accent-ink') + '</div>', { pad: 'px-3.5 py-2.5' }) + '</div>';
 
-  html += plannedVsActual(r.start, r.end);
 
   var tsFor = JC.client(S, prefs.timesheetClientId) || S.clients[0];
   var formatCard = function (f, wide) {
@@ -98,9 +97,9 @@ function renderReportsScreen() {
     formatCard('TIMESHEET', true) + '</div>';
 
   if (isTimesheet) html += timesheetOptions();
-  else html += '<div class="space-y-2">' + sectionLabel('What to include') + includeCard(prefs) + '</div>';
+  else html += '<div class="space-y-2">' + sectionLabel('Clients and projects to export') + includeCard(prefs) + '</div>';
   if (!isTimesheet && JC.Columns.tableFormats.indexOf(prefs.format) >= 0) {
-    html += card(columnPicker('table', JC.Columns.tableOrder(prefs), JC.Columns.tableHidden(prefs),
+    html += columnSection(columnPicker('table', JC.Columns.tableOrder(prefs), JC.Columns.tableHidden(prefs),
       function (order, hidden) { updateExport(function (p) { return JC.cp(p, { tableColumns: order, tableHidden: hidden }); }); },
       function () { updateExport(function (p) { return JC.cp(p, { tableColumns: [], tableHidden: JC.Columns.defaultTableHidden.slice() }); }); }));
   }
@@ -115,7 +114,7 @@ function renderReportsScreen() {
       JC.fmt(r.entries.length === 1 ? '{0} entry' : '{0} entries', r.entries.length) + ' · ' + JC.fmt(r.clientCount === 1 ? '{0} client' : '{0} clients', r.clientCount);
   }
   html += '<button type="button" onclick="' + on(openExportPreview) + '" class="card-surface rounded-[18px] p-3.5 w-full text-start flex items-center gap-2"><span class="flex-1 min-w-0">' +
-    '<span class="block text-[11px] muted font-semibold">' + T('Preview') + '</span><span class="block text-[13px] font-bold truncate">' + esc(previewText) + '</span>' +
+    '<span class="block text-[11px] muted font-semibold">' + T('Export preview') + '</span><span class="block text-[13px] font-bold truncate">' + esc(previewText) + '</span>' +
     '<span class="block text-[11px] muted">' + T('See every page of the file before you export it') + '</span></span>' + icon('chevron-right', 'w-5 h-5 muted rtl-flip') + '</button>';
 
   var reason = exportEmptyReason(r);
@@ -183,7 +182,7 @@ function timesheetOptions() {
     switchRow('Locations', prefs.includeLocations, tr('Adds a page with where each session was punched in and out, and its photos'), function (v) { updateExport(function (p) { return JC.cp(p, { includeLocations: v }); }); }) +
     switchRow('Change log', prefs.includeEditLog, tr('Adds each change after punching in: when, where, what and why'), function (v) { updateExport(function (p) { return JC.cp(p, { includeEditLog: v }); }); }),
     { cls: 'space-y-2.5' });
-  html += card(columnPicker('sheet', JC.Columns.sheetOrder(prefs), prefs.sheetHidden,
+  html += columnSection(columnPicker('sheet', JC.Columns.sheetOrder(prefs), prefs.sheetHidden,
     function (order, hidden) { updateExport(function (p) { return JC.cp(p, { sheetColumns: order, sheetHidden: hidden }); }); },
     function () { updateExport(function (p) { return JC.cp(p, { sheetColumns: [], sheetHidden: [] }); }); }));
   if (ts) {
@@ -210,13 +209,36 @@ var colDrag = null, colCommits = {};
  * A checklist of export columns in their export order. Tick a column to include it; drag the
  * handle (or use the arrows) to move it. At least one column stays ticked.
  */
+/** The Columns heading and its card, folded by default: the card shows which columns are included,
+ *  and opens to tick, reorder or reset them. */
+function columnSection(inner) { return '<div class="space-y-2" data-cols-section>' + sectionLabel('Report columns') + card(inner, { cls: 'space-y-2.5' }) + '</div>'; }
+
+// An open Report columns section closes when anything else is tapped. Where the tap landed is noted
+// before the tapped control runs (it may redraw the screen), and the section closes after it.
+var colsTapInside = false;
+document.addEventListener('click', function (ev) { colsTapInside = !!(ev.target.closest && ev.target.closest('[data-cols-section]')); }, true);
+document.addEventListener('click', function () {
+  if (colsTapInside || !V.colsOpen || !Object.keys(V.colsOpen).some(function (k) { return V.colsOpen[k]; })) return;
+  V.colsOpen = {};
+  render();
+});
+
 function columnPicker(kind, cols, hidden, onChange, onReset) {
-  var shown = cols.filter(function (c) { return hidden.indexOf(c.id) < 0; }).length;
+  var shownCols = cols.filter(function (c) { return hidden.indexOf(c.id) < 0; }), shown = shownCols.length;
   var ids = cols.map(function (c) { return c.id; });
   var move = function (i, to) { var o = ids.slice(); o.splice(to, 0, o.splice(i, 1)[0]); onChange(o, hidden); };
   colCommits[kind] = function (order) { onChange(order, hidden); };
-  return '<div class="flex items-center"><p class="flex-1 text-[13px] font-bold">' + F('Columns ({0} of {1})', shown, cols.length) + '</p>' + textAction('Reset', onReset, 'text-sm accent-ink') + '</div>' +
-    '<p class="text-xs muted">' + T('Tick the columns to include. Drag the handle to change their order.') + '</p>' +
+  V.colsOpen = V.colsOpen || {};
+  var open = !!V.colsOpen[kind];
+  var head = '<button type="button" aria-expanded="' + open + '" onclick="' + on(function () { V.colsOpen[kind] = !open; render(); }) + '" class="w-full flex items-center gap-3 text-start">' +
+    iconChip('columns-3', 'var(--accent)', 34) +
+    '<span class="flex-1 min-w-0"><span class="block text-[14px] font-bold">' + F('{0} of {1} columns included', shown, cols.length) + '</span>' +
+    '<span class="block text-xs muted truncate">' + esc(shownCols.map(function (c) { return tr(c.title); }).join(' · ')) + '</span></span>' +
+    '<span class="text-xs font-semibold accent-ink shrink-0">' + T(open ? 'Hide' : 'Edit') + '</span>' +
+    icon(open ? 'chevron-up' : 'chevron-down', 'w-5 h-5 muted shrink-0') + '</button>';
+  if (!open) return head;
+  return head + '<div class="border-t border-subtle"></div>' +
+    '<div class="flex items-center gap-2"><p class="flex-1 text-xs muted">' + T('Tick the columns to include. Drag the handle to change their order.') + '</p>' + textAction('Reset', onReset, 'text-sm accent-ink') + '</div>' +
     '<div data-cols="' + kind + '">' + cols.map(function (c, i) {
       var onIt = hidden.indexOf(c.id) < 0;
       return '<div data-col="' + c.id + '" class="h-12 flex items-center gap-2 rounded-[10px] bg-[var(--bg-card)]">' +
@@ -259,27 +281,6 @@ window.addEventListener('pointerup', colDragEnd);
 window.addEventListener('pointercancel', colDragEnd);
 
 // ---- planned vs actual --------------------------------------------------------------------------
-
-function plannedVsActual(start, end) {
-  var rows = JC.ShiftOps.compare(S, start, end, Date.now());
-  if (!rows.length) return '';
-  var signed = function (m) { return (m > 0 ? '+' : m < 0 ? '−' : '±') + JC.formatMinutes(Math.abs(m)); };
-  var planned = JC.sum(rows, function (x) { return x.plannedMinutes; }), actual = JC.sum(rows, function (x) { return x.actualMinutes; });
-  var missed = rows.filter(function (x) { return x.missed; }).length, late = rows.filter(function (x) { return (x.lateBy || 0) > 5; }).length;
-  var stat = function (value, label, color) { return '<div class="flex-1"><p class="text-[17px] font-extrabold" style="color:' + (color || 'var(--text-primary)') + '">' + esc(value) + '</p><p class="text-[11px] muted">' + T(label) + '</p></div>'; };
-  var shown = rows.slice().reverse();
-  if (!V.pvaAll) shown = shown.slice(0, 6);
-  var html = '<div class="flex">' + stat(JC.formatMinutes(planned), 'Planned') + stat(JC.formatMinutes(actual), 'Recorded') + stat(signed(actual - planned), 'Difference', actual >= planned ? 'var(--accent-ink)' : PAL.danger) + '</div>' +
-    '<p class="text-xs muted">' + esc([JC.fmt('Shifts: {0}', rows.length), missed ? JC.fmt('{0} with no time recorded', missed) : null, late ? JC.fmt('{0} started late', late) : null].filter(Boolean).join(' · ')) + '</p>' +
-    '<div class="border-t border-subtle"></div>' + shown.map(function (x) {
-      var s = x.shift;
-      return '<button type="button" onclick="' + on(function () { openShiftEditor(s.id); }) + '" class="w-full flex items-center gap-2.5 py-1 text-start">' + shiftIconBadge(s.spec.icon, s.spec.color, 26) +
-        '<span class="flex-1 min-w-0"><span class="block text-[13px] font-semibold truncate">' + esc(s.spec.title.trim() || tr('Shift')) + '</span>' +
-        '<span class="block text-[11px] muted truncate">' + esc(JC.formatDateShort(s.date) + ' · ' + JC.formatMinutes(x.plannedMinutes) + ' → ' + JC.formatMinutes(x.actualMinutes) + ((x.lateBy || 0) > 5 ? ' · ' + JC.fmt('Late by {0}', JC.formatMinutes(x.lateBy)) : '')) + '</span></span>' +
-        '<span class="w-[72px] text-end text-[13px] font-bold" style="color:' + (x.missed ? PAL.danger : x.difference < 0 ? PAL.amber : 'var(--accent-ink)') + '">' + esc(x.missed ? tr('Missed') : signed(x.difference)) + '</span></button>';
-    }).join('') + (rows.length > 6 ? textAction(V.pvaAll ? 'Show fewer' : JC.fmt('Show all {0}', rows.length), function () { V.pvaAll = !V.pvaAll; render(); }, 'text-sm accent-ink') : '');
-  return '<div class="space-y-2">' + sectionLabel('Planned vs actual') + card(html, { cls: 'space-y-2.5' }) + '</div>';
-}
 
 // ---- export and preview -------------------------------------------------------------------------
 
