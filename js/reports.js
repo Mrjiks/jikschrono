@@ -2,15 +2,65 @@
  * projects, columns), the timesheet options, a preview of every page, and Save / Export. */
 'use strict';
 
-function updateExport(fn) { update(function (d) { return JC.cp(d, { export: fn(d.export) }); }); }
+function updateExport(fn) { update(function (d) { return JC.cp(d, { export: timesheetMonth(fn(d.export), d.settings) }); }); }
+
+// ---- the timesheet covers exactly one calendar month ----------------------------------------------
+// The current month is stored as range MONTH; an earlier or later month as a custom range from its
+// 1st to its last day, so the saved data keeps the Android shape.
+
+/** The month ("YYYY-MM-01") the timesheet covers for these export settings. */
+function timesheetMonthOf(p, settings) {
+  var b = JC.rangeBounds(p.range, JC.todayIso(), settings, p.customStart, p.customEnd);
+  return JC.monthStart(b.end);
+}
+/** For the timesheet, turns any range into the whole month it ends in; other formats are left alone. */
+function timesheetMonth(p, settings) {
+  if (p.format !== 'TIMESHEET') return p;
+  return withTimesheetMonth(p, timesheetMonthOf(p, settings));
+}
+function withTimesheetMonth(p, month) {
+  var today = JC.todayIso();
+  if (month === JC.monthStart(today)) return p.range === 'MONTH' ? p : JC.cp(p, { range: 'MONTH' });
+  var end = JC.monthEnd(month);
+  if (p.range === 'CUSTOM' && p.customStart === month && p.customEnd === end) return p;
+  return JC.cp(p, { range: 'CUSTOM', customStart: month, customEnd: end });
+}
+
+/** Range for the timesheet: Month is the only choice, with arrows to step between months. */
+function timesheetRange() {
+  var month = timesheetMonthOf(S.export, S.settings);
+  var thisMonth = JC.monthStart(JC.todayIso());
+  var go = function (n) { updateExport(function (p) { return withTimesheetMonth(p, JC.monthStart(JC.addMonths(month, n))); }); };
+  var locked = function () { toast(tr('A timesheet always covers one whole month')); };
+  var nav = function (ic, label, n, disabled) {
+    return '<button type="button" aria-label="' + T(label) + '" ' + (disabled ? 'disabled ' : '') + 'onclick="' + on(function () { go(n); }) + '" class="w-9 h-9 rounded-full card2 flex items-center justify-center shrink-0 disabled:opacity-30">' + icon(ic, 'w-4 h-4 rtl-flip') + '</button>';
+  };
+  var seg = '<div class="card-surface rounded-[14px] p-[3px] flex">' + RANGE_OPTIONS.map(function (o) {
+    var isMonth = o[0] === 'MONTH';
+    return '<button type="button" ' + (isMonth ? 'aria-current="true" ' : 'aria-disabled="true" ') + 'onclick="' + on(isMonth ? function () {} : locked) + '" class="flex-1 min-w-0 rounded-[11px] py-2 text-xs font-semibold truncate inline-flex items-center justify-center gap-1 ' + (isMonth ? 'accent-bg' : 'faint opacity-50') + '">' +
+      (isMonth ? '' : icon('lock', 'w-3 h-3')) + '<span class="truncate">' + T(o[1]) + '</span></button>';
+  }).join('') + '</div>';
+  var b = { start: month, end: JC.monthEnd(month) };
+  return '<div class="space-y-2">' + sectionLabel('Range') + seg +
+    card('<div class="flex items-center gap-2">' + nav('chevron-left', 'Previous month', -1, false) +
+      '<div class="flex-1 min-w-0 text-center"><p class="text-[15px] font-bold">' + esc(JC.monthYear(month)) + '</p>' +
+      '<p class="text-[11px] muted">' + esc(JC.formatDateShort(b.start) + ' – ' + JC.formatDateShort(b.end)) + '</p></div>' +
+      nav('chevron-right', 'Next month', 1, month >= thisMonth) + '</div>' +
+      (month !== thisMonth ? '<div class="text-center">' + textAction('This month', function () { updateExport(function (p) { return withTimesheetMonth(p, thisMonth); }); }, 'text-xs accent-ink') + '</div>' : ''),
+      { pad: 'px-3 py-2.5', cls: 'space-y-1' }) + '</div>';
+}
 
 function renderReportsScreen() {
+  // A timesheet saved with another range (or from an older version) snaps to its whole month.
+  var fixed = timesheetMonth(S.export, S.settings);
+  if (fixed !== S.export) { S = JC.cp(S, { export: fixed }); save(); }
   var prefs = S.export;
   var r = Report(S);
   var isTimesheet = prefs.format === 'TIMESHEET';
   var html = screenHeader('Export & reports', null, iconSquare('sliders-horizontal', 'Preview report', openExportPreview));
 
-  html += '<div class="space-y-2">' + sectionLabel('Range') + segmented(RANGE_OPTIONS, prefs.range, function (v) { updateExport(function (p) { return JC.cp(p, { range: v }); }); }) +
+  if (isTimesheet) html += timesheetRange();
+  else html += '<div class="space-y-2">' + sectionLabel('Range') + segmented(RANGE_OPTIONS, prefs.range, function (v) { updateExport(function (p) { return JC.cp(p, { range: v }); }); }) +
     card(prefs.range === 'CUSTOM'
       ? '<div class="flex items-center gap-2 flex-wrap">' + dateChip(r.start, function (v) { updateExport(function (p) { return JC.cp(p, { customStart: v, customEnd: p.customEnd || r.end }); }); }) +
         '<span class="text-xs muted">' + T('to') + '</span>' + dateChip(r.end, function (v) { updateExport(function (p) { return JC.cp(p, { customEnd: v, customStart: p.customStart || r.start }); }); }) + '</div>'

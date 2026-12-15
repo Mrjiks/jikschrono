@@ -4,7 +4,7 @@
 
 importScripts('./js/strings.js', './js/i18n.js', './js/config.js', './js/core.js', './js/store.js');
 
-var CACHE_VERSION = 'jikschrono-v1.1.1';
+var CACHE_VERSION = 'jikschrono-v1.1.2';
 var APP_SHELL = [
   './',
   './index.html',

@@ -8,7 +8,11 @@
   let templates = null;
   const all = () => root.JC_STRINGS || {};
   // Phrases only the iPhone app uses (not in the Android Strings.kt).
-  const EXTRA = { 'Monthly record': ['Monatsnachweis', 'سجل شهري'] };
+  const EXTRA = {
+    'Monthly record': ['Monatsnachweis', 'سجل شهري'],
+    'A timesheet always covers one whole month': ['Ein Zeitnachweis umfasst immer einen ganzen Monat', 'يغطي كشف الساعات دائمًا شهرًا كاملًا'],
+    'This month': ['Dieser Monat', 'هذا الشهر'],
+  };
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   function buildTemplates() {
