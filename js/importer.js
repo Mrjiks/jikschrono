@@ -1,5 +1,6 @@
-/* Spreadsheet import, as on Android: time entries from CSV or Excel files (Toggl, Clockify, Harvest,
- * an employer's timesheet…). Columns are matched by their headers and can be corrected. */
+/* Spreadsheet import, as on Android: time entries from CSV, Excel or PDF files (Toggl, Clockify, Harvest,
+ * an employer's timesheet, a clock-in app's PDF report…). Columns are matched by their headers and can be
+ * corrected. A PDF is only read in memory to find its rows; the file itself is never kept. */
 'use strict';
 
 var Importer = (function () {
@@ -7,18 +8,20 @@ var Importer = (function () {
     { id: 'DATE', label: 'Date', exact: ['date', 'start date', 'day', 'work date', 'entry date', 'datum', 'spent date'], contains: ['date'], avoid: ['end', 'created', 'updated'] },
     { id: 'CLIENT', label: 'Client', exact: ['client', 'client name', 'customer', 'company', 'kunde'], contains: ['client', 'customer'], avoid: [] },
     { id: 'PROJECT', label: 'Project', exact: ['project', 'project name', 'job', 'projekt'], contains: ['project'], avoid: [] },
-    { id: 'START', label: 'Start time', exact: ['clock in', 'start time', 'start', 'time in', 'from', 'begin', 'started at', 'started'], contains: ['clock in', 'start'], avoid: ['date'] },
-    { id: 'END', label: 'End time', exact: ['clock out', 'end time', 'end', 'time out', 'to', 'finish', 'stop', 'ended at', 'ended'], contains: ['clock out', 'end', 'stop', 'finish'], avoid: ['date'] },
-    { id: 'DURATION', label: 'Duration', exact: ['duration', 'hours', 'duration h', 'duration decimal', 'decimal hours', 'total hours', 'hours worked', 'time spent', 'length', 'total', 'time'], contains: ['duration', 'hours', 'length'], avoid: ['billable hours', 'break'] },
+    { id: 'START', label: 'Start time', exact: ['clock in', 'start time', 'start', 'time in', 'from', 'begin', 'started at', 'started', 'kommen', 'beginn', 'arbeitsbeginn', 'von', 'clocked in', 'check in', 'punch in', 'in'], contains: ['clock in', 'start'], avoid: ['date'] },
+    { id: 'END', label: 'End time', exact: ['clock out', 'end time', 'end', 'time out', 'to', 'finish', 'stop', 'ended at', 'ended', 'gehen', 'ende', 'arbeitsende', 'bis', 'clocked out', 'check out', 'punch out', 'out'], contains: ['clock out', 'end', 'stop', 'finish'], avoid: ['date'] },
+    { id: 'DURATION', label: 'Duration', exact: ['duration', 'hours', 'duration h', 'duration decimal', 'decimal hours', 'total hours', 'hours worked', 'time spent', 'length', 'total', 'time', 'stunden', 'arbeitszeit', 'dauer', 'worked', 'net hours'], contains: ['duration', 'hours', 'length'], avoid: ['billable hours', 'break'] },
     { id: 'BREAK', label: 'Break', exact: ['break', 'break min', 'break minutes', 'pause', 'unpaid break'], contains: ['break', 'pause'], avoid: [] },
     { id: 'RATE', label: 'Hourly rate', exact: ['hourly rate', 'rate', 'billable rate', 'hourly', 'price per hour'], contains: ['rate'], avoid: ['cost'] },
-    { id: 'NOTES', label: 'Notes', exact: ['notes', 'note', 'description', 'comment', 'comments', 'details', 'memo', 'activity', 'task'], contains: ['note', 'description', 'comment'], avoid: [] },
+    { id: 'NOTES', label: 'Notes', exact: ['notes', 'note', 'description', 'comment', 'comments', 'details', 'memo', 'activity', 'task', 'bemerkung', 'notiz', 'tätigkeit', 'position', 'job title'], contains: ['note', 'description', 'comment'], avoid: [] },
     { id: 'TAGS', label: 'Tags', exact: ['tags', 'tag', 'labels', 'label'], contains: ['tag'], avoid: [] },
   ];
   var DEFAULT_CLIENT = 'No client', DEFAULT_PROJECT = 'General';
   var PALETTE = ['#22D3EE', '#A78BFA', '#FB923C', '#60A5FA', '#F472B6', '#34D399', '#FBBF24', '#F87171', '#B8F226'];
   var MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
   var NUMERIC_DATE = /^(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})/;
+  /** A numeric date after other words, e.g. "Mon 01.12.2026" in a PDF report. */
+  var DATE_INSIDE = /(?:^|[^\d.:/-])(\d{1,4})[./-](\d{1,2})[./-](\d{1,4})(?![\d:])/;
 
   function norm(h) { return String(h).toLowerCase().replace(/\(.*?\)|\[.*?]/g, ' ').replace(/[^\p{L}\p{N}]+/gu, ' ').trim(); }
 
@@ -66,7 +69,7 @@ var Importer = (function () {
     var s = String(raw || '').trim();
     if (!s) return null;
     if (/^-?\d+(\.\d+)?$/.test(s)) { var n = Number(s); return n >= 20000 && n <= 80000 ? serial(n).date : null; }
-    var m = NUMERIC_DATE.exec(s);
+    var m = NUMERIC_DATE.exec(s) || DATE_INSIDE.exec(s);
     if (m) {
       var a = +m[1], b = +m[2], c = +m[3];
       if (m[1].length === 4) return isoOrNull(a, b, c);
@@ -84,7 +87,7 @@ var Importer = (function () {
   function guessDayFirst(values) {
     var dayFirst = false, monthFirst = false;
     values.forEach(function (v) {
-      var m = NUMERIC_DATE.exec(String(v).trim());
+      var m = NUMERIC_DATE.exec(String(v).trim()) || DATE_INSIDE.exec(String(v));
       if (!m || m[1].length === 4) return;
       if (+m[1] > 12) dayFirst = true;
       if (+m[2] > 12) monthFirst = true;
@@ -247,10 +250,140 @@ var Importer = (function () {
     return s.tables[s.tableIndex].rows.slice(s.mapping.headerRow + 1).map(function (r) { return r[col]; }).filter(function (v) { return v != null; }).map(String);
   }
 
-  /** Reads CSV, TSV or Excel into tables of text cells. */
+  // ---- PDF reports -------------------------------------------------------------------------------
+  var DATE_IN_TEXT = /\b\d{1,4}[./-]\d{1,2}[./-]\d{1,4}\b|\b\d{1,2}(?:st|nd|rd|th)?\.?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+\d{4}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{1,2}(?:st|nd|rd|th)?,?\s+\d{4}\b/i;
+  var TIME_IN_TEXT = /\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/gi;
+  var HOURS_IN_TEXT = /(\d+(?:[.,]\d+)?)\s*(?:h|hrs?|hours|std|stunden)\b/i;
+  var TOTAL_LINE = /(?:total|totals|sum|subtotal|summe|gesamt|insgesamt|overtime balance)/i;
+  var WEEKDAYS = /^(?:mon|tue|wed|thu|fri|sat|sun|mo|di|mi|do|fr|sa|so)[a-z]*\.?$/i;
+
+  /** The text of every page, as lines from top to bottom. Each line keeps its pieces with their
+   *  left and right edges, and "cells": pieces close enough together to be one phrase. */
+  function pdfLines(buffer) {
+    return loadScript('vendor/pdf.min.js').then(function () {
+      var lib = window.pdfjsLib;
+      lib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+      return lib.getDocument({ data: new Uint8Array(buffer), isEvalSupported: false }).promise;
+    }).catch(function (err) {
+      if (err && err.name === 'PasswordException') throw new Error(tr('This PDF is protected with a password.'));
+      throw err;
+    }).then(function (doc) {
+      var all = [], chain = Promise.resolve();
+      for (var n = 1; n <= doc.numPages; n++) {
+        (function (n) {
+          chain = chain.then(function () { return doc.getPage(n); }).then(function (page) { return page.getTextContent(); })
+            .then(function (tc) { all = all.concat(pageLines(tc.items)); });
+        })(n);
+      }
+      return chain.then(function () { doc.destroy(); return all; });
+    });
+  }
+  function pageLines(items) {
+    var pieces = items.filter(function (it) { return it.str && it.str.trim(); }).map(function (it) {
+      var h = Math.abs(it.transform[3]) || it.height || 10;
+      return { text: it.str.replace(/\s+/g, ' ').trim(), x0: it.transform[4], x1: it.transform[4] + (it.width || 0), y: it.transform[5], h: h };
+    });
+    pieces.sort(function (a, b) { return b.y - a.y || a.x0 - b.x0; });
+    var lines = [];
+    pieces.forEach(function (p) {
+      var line = lines[lines.length - 1];
+      if (line && Math.abs(line.y - p.y) <= Math.max(2, Math.min(line.h, p.h) * 0.5)) line.pieces.push(p);
+      else lines.push({ y: p.y, h: p.h, pieces: [p] });
+    });
+    return lines.map(function (l) {
+      l.pieces.sort(function (a, b) { return a.x0 - b.x0; });
+      var cells = [];
+      l.pieces.forEach(function (p) {
+        var c = cells[cells.length - 1], gap = c ? p.x0 - c.x1 : Infinity;
+        if (c && gap < Math.max(3, p.h * 0.9)) { c.text += (gap > p.h * 0.12 ? ' ' : '') + p.text; c.x1 = Math.max(c.x1, p.x1); }
+        else cells.push({ text: p.text, x0: p.x0, x1: p.x1, h: p.h });
+      });
+      return { pieces: l.pieces, cells: cells };
+    });
+  }
+  function usableColumns(cols) { return ('DATE' in cols || 'START' in cols) && ('DURATION' in cols || ('START' in cols && 'END' in cols)); }
+
+  /** Rows under a header line: each piece of text goes to the header column it sits under. Lines with
+   *  no date are left out (titles, totals, page numbers), except times under a date shown once for the
+   *  day, and text that wrapped onto the next line of a notes or project column. */
+  function alignToHeader(lines, hi) {
+    var head = lines[hi].cells, headText = head.map(function (c) { return c.text; });
+    var cols = detectColumns(headText);
+    var dateCol = 'DATE' in cols ? cols.DATE : cols.START;
+    var textCols = ['NOTES', 'PROJECT', 'CLIENT', 'TAGS'].map(function (k) { return cols[k]; }).filter(function (v) { return v != null; });
+    var rows = [headText.slice()], lastDate = '';
+    lines.slice(hi + 1).forEach(function (line) {
+      if (line.cells.map(function (c) { return c.text; }).join('|').toLowerCase() === headText.join('|').toLowerCase()) return; // header again on the next page
+      var row = head.map(function () { return ''; }), lastX = head.map(function () { return -Infinity; });
+      line.pieces.forEach(function (p) {
+        var best = 0, bestScore = -Infinity;
+        head.forEach(function (a, k) {
+          var overlap = Math.min(p.x1, a.x1) - Math.max(p.x0, a.x0);
+          var score = overlap > 0 ? overlap : -Math.min(Math.abs((p.x0 + p.x1) / 2 - (a.x0 + a.x1) / 2), Math.abs(p.x0 - a.x0), Math.abs(p.x1 - a.x1));
+          if (score > bestScore) { bestScore = score; best = k; }
+        });
+        row[best] = row[best] ? row[best] + (p.x0 - lastX[best] > p.h * 0.12 ? ' ' : '') + p.text : p.text;
+        lastX[best] = p.x1;
+      });
+      var hasDate = !!parseDate(row[dateCol], true);
+      var hasTime = row.some(function (v) { return /\d{1,2}:\d{2}/.test(v); });
+      var filled = row.map(function (v, k) { return v ? k : -1; }).filter(function (k) { return k >= 0; });
+      if (hasDate) { lastDate = row[dateCol]; rows.push(row); return; }
+      if (hasTime && lastDate && 'DATE' in cols) { row[dateCol] = lastDate; rows.push(row); return; }
+      if (rows.length > 1 && filled.length && filled.every(function (k) { return textCols.indexOf(k) >= 0; })) {
+        var prev = rows[rows.length - 1];
+        filled.forEach(function (k) { prev[k] = prev[k] ? prev[k] + ' ' + row[k] : row[k]; });
+      }
+    });
+    return rows;
+  }
+
+  /** For reports that are not laid out as a table: every line with a date and times becomes a row. A
+   *  date on a line of its own (a day heading) carries on to the lines below it. */
+  function linesWithTimes(lines) {
+    var out = [], lastDate = '';
+    lines.forEach(function (line) {
+      var text = line.cells.map(function (c) { return c.text; }).join('  ');
+      var dm = DATE_IN_TEXT.exec(text), date = dm ? dm[0] : '';
+      var rest = date ? text.replace(date, ' ') : text;
+      var times = rest.match(TIME_IN_TEXT) || [], hours = HOURS_IN_TEXT.exec(rest);
+      if (date && !times.length && !hours) { lastDate = date; return; }
+      if (!date && !lastDate) return;
+      if (TOTAL_LINE.test(text)) return;
+      // A single time or number of hours is a duration only on a line with its own date.
+      if (times.length < 2 && !(date && (hours || times.length === 1))) return;
+      if (date) lastDate = date;
+      var start = times.length >= 2 ? times[0] : '', end = times.length >= 2 ? times[1] : '';
+      var duration = times.length >= 2 ? '' : hours ? hours[1].replace(',', '.') : times[0];
+      var notes = rest.replace(TIME_IN_TEXT, ' ').replace(HOURS_IN_TEXT, ' ').replace(/[-–—|·•,;]+/g, ' ').replace(/\s+/g, ' ').trim();
+      if (!/[a-z\u00C0-\u024F]{3,}/i.test(notes) || notes.split(' ').every(function (w) { return WEEKDAYS.test(w) || !/[a-z]/i.test(w); })) notes = '';
+      out.push([date || lastDate, start, end, duration, notes]);
+    });
+    return out;
+  }
+
+  function readPdf(file, name) {
+    return file.arrayBuffer().then(pdfLines).then(function (lines) {
+      if (!lines.length) throw new Error(tr('This PDF has no text to read. It may be a scanned image.'));
+      var tables = [];
+      for (var i = 0; i < lines.length; i++) {
+        if (usableColumns(detectColumns(lines[i].cells.map(function (c) { return c.text; })))) {
+          var rows = alignToHeader(lines, i);
+          if (rows.length > 1) { tables.push({ name: tr('Table in the PDF'), rows: rows }); break; }
+        }
+      }
+      var found = linesWithTimes(lines);
+      if (found.length) tables.push({ name: tr('Lines with dates and times'), rows: [['Date', 'Start', 'End', 'Duration', 'Notes']].concat(found) });
+      tables.push({ name: tr('All text in the PDF'), rows: lines.map(function (l) { return l.cells.map(function (c) { return c.text; }); }) });
+      return session(name, tables, 0);
+    });
+  }
+
+  /** Reads CSV, TSV, Excel or PDF into tables of text cells. */
   function readFile(file) {
     if (file.size > 25 * 1024 * 1024) return Promise.reject(new Error(tr('The file is larger than 25 MB.')));
     var name = file.name || 'spreadsheet';
+    if (/\.pdf$/i.test(name) || file.type === 'application/pdf') return readPdf(file, name);
     var text = /\.(csv|tsv|txt)$/i.test(name) || /^text\//.test(file.type);
     return loadScript('vendor/xlsx.full.min.js').then(function () { return text ? file.text() : file.arrayBuffer(); }).then(function (data) {
       var wb = text ? XLSX.read(data.replace(/^﻿/, ''), { type: 'string', raw: true }) : XLSX.read(new Uint8Array(data), { type: 'array', cellDates: false });
@@ -267,5 +400,6 @@ var Importer = (function () {
 
   return { FIELDS: FIELDS, DEFAULT_CLIENT: DEFAULT_CLIENT, DEFAULT_PROJECT: DEFAULT_PROJECT, detect: detect, bestTable: bestTable, plan: plan, apply: apply,
     session: session, dateValues: dateValues, dateOrderIsAmbiguous: dateOrderIsAmbiguous, guessDayFirst: guessDayFirst, readFile: readFile,
+    pageLines: pageLines, alignToHeader: alignToHeader, linesWithTimes: linesWithTimes,
     parseDate: parseDate, parseTime: parseTime, parseDuration: parseDuration, parseNumber: parseNumber };
 })();

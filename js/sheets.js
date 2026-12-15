@@ -473,7 +473,7 @@ function openSettings() {
     html += sectionLabel('Data') + groupCard([
       labeledRow('Back up all data', tr('Saves clients, entries, shifts and settings to one file you keep'), textAction('Save', backupData)),
       labeledRow('Restore from backup', tr('Replaces everything with a backup file'), textAction('Choose file', restoreData)),
-      labeledRow('Import spreadsheet', tr('Time entries from a CSV or Excel file, e.g. from Toggl, Clockify or Harvest'), textAction(V.readingImport ? 'Reading…' : 'Choose file', pickImport)),
+      labeledRow('Import time entries', tr('From a CSV, Excel or PDF file, e.g. from Toggl, Clockify, Harvest or a clock-in app'), textAction(V.readingImport ? 'Reading…' : 'Choose file', pickImport)),
       labeledRow('Sample data', tr('Adds the demo clients, projects and entries'), textAction('Load', loadSample)),
     ]);
     html += '<p id="storage-status" class="text-[11px] faint"></p>';
@@ -535,7 +535,7 @@ var GUIDE = [
   ['Security', 'lock', ['Set up Face ID or a passcode on your iPhone first.', 'App lock asks for Face ID or your passcode to open the app.',
     'Lock entries up to protects earlier dates: changing them asks for Face ID or your passcode.', "Lock after export locks a timesheet's dates once you export it."]],
   ['Backup and import', 'history', ['Back up all data saves everything to one file; keep it somewhere safe.', 'Restore from backup replaces everything in the app with a backup file.',
-    'Backups from the Android app restore here, and backups from here restore on Android.', 'Import spreadsheet adds time entries from a CSV or Excel file.']],
+    'Backups from the Android app restore here, and backups from here restore on Android.', 'Import time entries adds entries from a CSV, Excel or PDF file. A PDF is only read; the file itself is not kept.']],
 ];
 function openGuide() {
   var open = {};
@@ -573,7 +573,7 @@ function openAbout() {
 
 function pickImport() {
   if (V.readingImport) return;
-  pickFile('.csv,.tsv,.txt,.xlsx,.xls,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel', false, function (files) {
+  pickFile('.csv,.tsv,.txt,.xlsx,.xls,.pdf,application/pdf,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel', false, function (files) {
     V.readingImport = true; refreshSheet();
     Importer.readFile(files[0]).then(openImport).catch(function (err) { toast(tr('Could not read the file') + ': ' + (err && err.message || err), true); })
       .then(function () { V.readingImport = false; if (V.sheet) refreshSheet(); });
@@ -674,6 +674,6 @@ function openImport(session) {
     }
     html += !chosen ? '<p class="text-center text-sm text-amber-400 py-3">' + T('Choose a client first') + '</p>' : canImport ? accentBtn(n === 1 ? JC.fmt('Import {0} entry', n) : JC.fmt('Import {0} entries', n), confirm, 'download', 'w-full py-3.5')
       : '<p class="text-center text-sm muted py-3">' + T('Nothing to import') + '</p>';
-    return sheetHeader('Import spreadsheet', closeSheet, 'Import', confirm) + sheetBody(html, 'space-y-3');
+    return sheetHeader(/\.pdf$/i.test(s.fileName) ? 'Import PDF' : 'Import spreadsheet', closeSheet, 'Import', confirm) + sheetBody(html, 'space-y-3');
   });
 }

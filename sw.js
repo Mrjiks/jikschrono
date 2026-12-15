@@ -4,7 +4,7 @@
 
 importScripts('./js/strings.js', './js/i18n.js', './js/config.js', './js/core.js', './js/store.js');
 
-var CACHE_VERSION = 'jikschrono-v1.1.4';
+var CACHE_VERSION = 'jikschrono-v1.1.5';
 var APP_SHELL = [
   './',
   './index.html',
@@ -28,6 +28,8 @@ var APP_SHELL = [
   './vendor/xlsx.full.min.js',
   './vendor/jspdf.umd.min.js',
   './vendor/pptxgen.bundle.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
   './icons/apple-touch-icon.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
