@@ -10,7 +10,7 @@
   // Phrases only the iPhone app uses (not in the Android Strings.kt).
   const EXTRA = {
     'Monthly record': ['Monatsnachweis', 'سجل شهري'],
-    'A timesheet always covers one whole month': ['Ein Zeitnachweis umfasst immer einen ganzen Monat', 'يغطي كشف الساعات دائمًا شهرًا كاملًا'],
+    'A timesheet always covers one whole month': ['Ein Stundennachweis umfasst immer einen ganzen Monat', 'يغطي كشف الساعات دائمًا شهرًا كاملًا'],
     'This month': ['Dieser Monat', 'هذا الشهر'],
   };
   const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
