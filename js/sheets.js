@@ -444,7 +444,7 @@ function openSettings() {
       '<p class="text-xs muted">' + T('The time card, new entries, the Shifts tab, the Overview statistics and Time sheets start on this client.') + '</p>';
     html += sectionLabel('Open the app on') + dropdown(TABS.map(function (t) { return { id: t.id, name: t.label }; }), s.startTab, function (v) { setSetting('startTab', v); });
     html += sectionLabel('Appearance') + card(switchRow('Dark mode', s.darkMode, null, function (v) { setSetting('darkMode', v); }) +
-      '<p class="text-xs muted">' + T('Accent color') + '</p><div class="flex gap-3">' + ACCENT_PRESETS.map(function (p) {
+      '<p class="text-xs muted">' + T('Accent color') + '</p><div class="flex flex-wrap gap-3">' + ACCENT_PRESETS.map(function (p) {
         var onIt = p[1].toLowerCase() === s.accentHex.toLowerCase();
         return '<button type="button" onclick="' + on(function () { setSetting('accentHex', p[1]); }) + '" aria-label="' + T(p[0]) + '" class="w-[38px] h-[38px] rounded-full border-2 flex items-center justify-center" style="background:' + p[1] + ';border-color:' + (onIt ? 'var(--text-primary)' : 'transparent') + '">' + (onIt ? icon('check', 'w-[18px] h-[18px] text-[#0D0E10]') : '') + '</button>';
       }).join('') + '</div>');

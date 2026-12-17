@@ -14,7 +14,8 @@ var lastBlocked = false;
 var esc = JC.esc;
 
 var PAL = { danger: '#F43F5E', amber: '#FBBF24', violet: '#A78BFA', blue: '#60A5FA', green: '#10B981' };
-var ACCENT_PRESETS = [['Neon lime', '#B8F226'], ['Electric cyan', '#22D3EE'], ['Royal violet', '#A78BFA'], ['Solar amber', '#FBBF24'], ['Vibrant coral', '#FB7185']];
+var ACCENT_PRESETS = [['Neon lime', '#B8F226'], ['Electric cyan', '#22D3EE'], ['Royal violet', '#A78BFA'], ['Solar amber', '#FBBF24'], ['Vibrant coral', '#FB7185'],
+  ['Sky blue', '#38BDF8'], ['Ocean blue', '#60A5FA'], ['Orchid', '#C084FC'], ['Hot pink', '#F472B6'], ['Tangerine', '#FB923C'], ['Emerald', '#34D399'], ['Teal', '#2DD4BF']];
 var SWATCHES = ['#B8F226', '#22D3EE', '#60A5FA', '#38BDF8', '#A78BFA', '#C084FC', '#F472B6', '#FB7185', '#FB923C', '#FBBF24', '#34D399', '#9CA3AF'];
 var TABS = [
   { id: 'OVERVIEW', label: 'Overview', icon: 'bar-chart-3' },
