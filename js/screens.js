@@ -267,7 +267,7 @@ function timeCardShiftCard(now, clientId) {
   if (!isToday) extra += ghostBtn('Edit shift', function () { openShiftEditor(sh.id); }, 'pencil', 'w-full');
   else if (rec) extra += '<div class="flex gap-2">' + accentBtn('Edit recorded time', function () { openEntryEditor(rec.id); }, 'pencil', 'flex-1') + ghostBtn('Start again', function () { startShift(sh.id); }, 'play', 'flex-1') + '</div>';
   else extra += '<div class="flex gap-2">' + accentBtn('Start shift', function () { startShift(sh.id); }, 'play', 'flex-1') +
-    (!absence ? ghostBtn('Log as worked', function () { var id = logShifts([sh.id]); if (id) openEntryEditor(id); }, 'check', 'flex-1') : '') + '</div>';
+    (!absence ? ghostBtn('Log as worked', function () { logShifts([sh.id]); }, 'check', 'flex-1') : '') + '</div>';
   return shiftHighlightCard(sh, now, function () { openShiftEditor(sh.id); }, extra);
 }
 

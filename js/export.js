@@ -94,6 +94,12 @@ function Report(d, today) {
     }).sort(function (a, c) { return c.minutes - a.minutes; });
   };
   r.byProject = function () { return group('projectId', function (pid, list) { return JC.projectName(d, pid) + ' (' + JC.clientName(d, list[0].clientId) + ')'; }, function (pid) { return (JC.project(d, pid) || {}).color || '#9CA3AF'; }); };
+  // Project ids, most hours first: the order projects get their own pages in.
+  r.byProjectIds = function () {
+    var m = {};
+    r.entries.forEach(function (e) { m[e.projectId] = (m[e.projectId] || 0) + JC.minutes(d, e); });
+    return Object.keys(m).sort(function (a, c) { return m[c] - m[a]; });
+  };
   r.byClient = function () { return group('clientId', function (cid) { return JC.clientName(d, cid); }, function (cid) { return (JC.client(d, cid) || {}).color || '#9CA3AF'; }); };
   return r;
 }
@@ -104,6 +110,22 @@ function perClient(d) {
   return d.clients.filter(function (c) { return withTime.has(c.id); }).map(function (c) {
     var others = d.clients.map(function (x) { return x.id; }).filter(function (id) { return id !== c.id; });
     return [c, JC.cp(d, { export: JC.cp(d.export, { excludedClientIds: JC.uniq(d.export.excludedClientIds.concat(others)) }) })];
+  });
+}
+/**
+ * One report per project that has time in [d]'s range (a single client's data), each with the project
+ * in its heading, so every project gets its own pages. Empty when there is only one project.
+ */
+function perProject(d) {
+  var r = Report(d);
+  var ids = JC.uniq(r.entries.map(function (e) { return e.projectId; }));
+  if (ids.length < 2) return [];
+  return r.byProjectIds().map(function (pid) {
+    var others = d.projects.map(function (x) { return x.id; }).filter(function (id) { return id !== pid; });
+    var pr = Report(JC.cp(d, { export: JC.cp(d.export, { excludedProjectIds: JC.uniq(d.export.excludedProjectIds.concat(others)) }) }));
+    pr.projectName = JC.projectName(d, pid);
+    pr.heading = [[pr.heading[0][0] + ' · ' + pr.projectName, pr.heading[0][1]], pr.heading[1]];
+    return pr;
   });
 }
 function fileTag(name) { return name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'Client'; }
@@ -229,8 +251,16 @@ function buildTxt(r) {
     r.byProject().forEach(function (g) { L.push('  ' + g.name + ': ' + JC.formatMinutes(g.minutes) + (r.showEarnings ? ' | ' + r.money(g.earnings) : '')); });
     L.push('');
   }
-  var cells = r.rows().map(function (row) { return row.map(function (v, i) { return typeof v === 'number' && TWO_DECIMALS[r.columns[i].id] ? v.toFixed(2) : String(v == null ? '' : v); }); });
-  if (r.headers.length) L = L.concat(textGrid(r.headers, cells));
+  var grid = function (rr) {
+    var cells = rr.rows().map(function (row) { return row.map(function (v, i) { return typeof v === 'number' && TWO_DECIMALS[rr.columns[i].id] ? v.toFixed(2) : String(v == null ? '' : v); }); });
+    return rr.headers.length ? textGrid(rr.headers, cells) : [];
+  };
+  var projects = perProject(r.d);
+  if (!projects.length) L = L.concat(grid(r));
+  projects.forEach(function (pr) {
+    L.push(rule, pr.projectName + ' · ' + JC.formatMinutes(pr.totalMinutes) + (r.showEarnings ? ' · ' + r.money(pr.totalEarnings) : ''), rule);
+    L = L.concat(grid(pr), ['']);
+  });
   return L.join('\n') + '\n';
 }
 
@@ -269,23 +299,43 @@ function colName(i) { var n = i + 1, s = ''; while (n > 0) { var m = (n - 1) % 2
 function xlsxWidth(h) { return h === 'Notes' ? 50 : h === 'Change log' ? 70 : h === 'Photos' ? 36 : /^(Punch-in location|Punch-out location|No location reason)$/.test(h) ? 24 : h === 'Client' || h === 'Project' ? 26 : 13; }
 function range(a, b) { var o = []; for (var i = a; i < b; i++) o.push(i); return o; }
 
-/** The workbook's two sheets, "Timesheet" and "Summary": what the file holds and the preview draws. */
+/** Excel sheet names: at most 31 characters, none of : \ / ? * [ ], and no two alike. */
+function sheetNames(names) {
+  var used = {};
+  return names.map(function (n) {
+    var base = String(n).replace(/[:\\\/?*\[\]]/g, ' ').trim().slice(0, 31) || 'Project', name = base, i = 2;
+    while (used[name.toLowerCase()]) { var tag = ' (' + i++ + ')'; name = base.slice(0, 31 - tag.length) + tag; }
+    used[name.toLowerCase()] = true;
+    return name;
+  });
+}
+/** The workbook's sheets, one "Timesheet" (or one per project when the client has several) and "Summary":
+ *  what the file holds and the preview draws. */
 function xlsxSheets(r) {
+  var projects = perProject(r.d), summary = xlsxSummary(r, projects.length > 0);
+  if (!projects.length) return [xlsxTable(r, 'Timesheet'), summary];
+  var names = sheetNames(projects.map(function (pr) { return pr.projectName; }).concat(['Summary']));
+  summary.name = names.pop();
+  return projects.map(function (pr, i) { return xlsxTable(pr, names[i]); }).concat([summary]);
+}
+function xlsxTable(r, name) {
   var headers = r.headers, rows = r.rows();
   var last = Math.max(1, headers.length - 1);
   var heading = r.heading.map(function (h) { return range(0, last + 1).map(function (i) { return i === 0 ? h[0] : i === last ? h[1] : ''; }); });
   var tableStart = heading.length + 1;
-  var ts = { name: 'Timesheet', rows: heading.concat([[]], [headers], rows), widths: headers.map(xlsxWidth), bold: [0, 1, tableStart], grid: range(tableStart, tableStart + rows.length + 1), gridWidth: headers.length };
+  return { name: name, rows: heading.concat([[]], [headers], rows), widths: headers.map(xlsxWidth), bold: [0, 1, tableStart], grid: range(tableStart, tableStart + rows.length + 1), gridWidth: headers.length };
+}
+function xlsxSummary(r, split) {
+  var byProject = split || r.prefs.breakdownByProject;
   var sr = [['JiksChrono report', ''], ['Period', r.periodLabel], ['Total time', JC.formatMinutes(r.totalMinutes)], ['Decimal hours', Math.round(r.totalMinutes / 60 * 100) / 100], ['Entries', r.entries.length]];
   if (r.showEarnings) sr.push(['Total earnings', Math.round(r.totalEarnings * 100) / 100]);
   sr.push(['', '']);
   var headerRow = sr.length;
-  if (r.prefs.breakdownByProject) {
+  if (byProject) {
     sr.push(['Project', 'Hours', 'Earnings']);
     r.byProject().forEach(function (g) { sr.push([g.name, Math.round(g.minutes / 60 * 100) / 100, Math.round(g.earnings * 100) / 100]); });
   }
-  var summary = { name: 'Summary', rows: sr, widths: [36, 22, 14], bold: [0, headerRow], grid: range(1, headerRow - 1).concat(r.prefs.breakdownByProject ? range(headerRow, sr.length) : []), gridWidth: 0 };
-  return [ts, summary];
+  return { name: 'Summary', rows: sr, widths: [36, 22, 14], bold: [0, headerRow], grid: range(1, headerRow - 1).concat(byProject ? range(headerRow, sr.length) : []), gridWidth: 0 };
 }
 function xlsxSheetXml(m) {
   var out = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>' +
@@ -312,19 +362,17 @@ function buildXlsx(r) {
   var REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/';
   return zipStored([
     ['[Content_Types].xml', H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
-      '<Override PartName="/xl/workbook.xml" ContentType="' + SS + 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + SS + 'worksheet+xml"/><Override PartName="/xl/worksheets/sheet2.xml" ContentType="' + SS + 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' + SS + 'styles+xml"/></Types>'],
+      '<Override PartName="/xl/workbook.xml" ContentType="' + SS + 'sheet.main+xml"/>' + sheets.map(function (m, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + SS + 'worksheet+xml"/>'; }).join('') + '<Override PartName="/xl/styles.xml" ContentType="' + SS + 'styles+xml"/></Types>'],
     ['_rels/.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + 'officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', H + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL.slice(0, -1) + '"><sheets><sheet name="Timesheet" sheetId="1" r:id="rId1"/><sheet name="Summary" sheetId="2" r:id="rId2"/></sheets></workbook>'],
-    ['xl/_rels/workbook.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + REL + 'worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' + REL + 'worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="' + REL + 'styles" Target="styles.xml"/></Relationships>'],
+    ['xl/workbook.xml', H + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="' + REL.slice(0, -1) + '"><sheets>' + sheets.map(function (m, i) { return '<sheet name="' + xmlEsc(m.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>'; }).join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map(function (m, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + REL + 'worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>'; }).join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + REL + 'styles" Target="styles.xml"/></Relationships>'],
     ['xl/styles.xml', H + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>' +
       '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE2E4E9"/><bgColor indexed="64"/></patternFill></fill></fills>' +
       '<borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF808590"/></left><right style="thin"><color rgb="FF808590"/></right><top style="thin"><color rgb="FF808590"/></top><bottom style="thin"><color rgb="FF808590"/></bottom><diagonal/></border></borders>' +
       '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>' +
       '<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf></cellXfs>' +
       '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
-    ['xl/worksheets/sheet1.xml', xlsxSheetXml(sheets[0])],
-    ['xl/worksheets/sheet2.xml', xlsxSheetXml(sheets[1])],
-  ], FORMAT_INFO.XLSX.mime);
+  ].concat(sheets.map(function (m, i) { return ['xl/worksheets/sheet' + (i + 1) + '.xml', xlsxSheetXml(m)]; })), FORMAT_INFO.XLSX.mime);
 }
 /** A look-alike of one worksheet for the preview. */
 function xlsxPreviewHtml(m) {
@@ -407,7 +455,7 @@ function reportPdfPages(r, accentHex) {
   var heads = mkRow(cols.map(function (c, i) { return lines(c.title, colW[i] - 2 * pad, true, true); }), true);
   var rows = texts.map(function (t) { return mkRow(cols.map(function (c, i) { return lines(t[i], colW[i] - 2 * pad, false, !!WRAP_IDS[c.id]); }), false); });
   var totals = totalTexts ? mkRow(totalTexts.map(function (t) { return [t]; }), true) : null;
-  var groups = r.prefs.breakdownByProject && r.entries.length ? r.byProject() : [];
+  var groups = r.prefs.breakdownByProject && !r.projectName && r.entries.length ? r.byProject() : [];
   var firstTop = 150 + (groups.length ? 18 + groups.length * 16 + 14 : 0), otherTop = margin + 10;
   var all = rows.concat(totals ? [totals] : []);
   var plan = [], current = [], y = firstTop + heads.height;
@@ -438,6 +486,7 @@ function reportPdfPages(r, accentHex) {
   var hline = function (c, x1, x2, yy, color, wd) { c.fillStyle = color; c.fillRect(x1, yy - wd / 2, x2 - x1, wd); };
   return plan.map(function (pageRows, pi) {
     return { w: w, h: h, label: 'Page {0}', args: [pi + 1], draw: function (c) {
+      var pageNo = this.num || pi + 1, pageCount = this.total || plan.length;
       c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
       var top = otherTop;
       if (pi === 0) {
@@ -449,7 +498,7 @@ function reportPdfPages(r, accentHex) {
           setFont(c, s, true); c.fillStyle = color;
           c.fillText(t, right ? w - margin - c.measureText(t).width : margin, yy);
         };
-        heading('Timesheet', 11, printAccent, 52, false);
+        heading(r.projectName ? 'Timesheet · ' + r.projectName : 'Timesheet', 11, printAccent, 52, false);
         heading(r.company, 17, INK, 56, true);
         heading(r.person, 15, INK, 96, false);
         heading(r.periodLabel, 15, INK, 96, true);
@@ -487,7 +536,7 @@ function reportPdfPages(r, accentHex) {
       if (!r.entries.length && pi === 0) { setFont(c, 9); c.fillStyle = MUTED; c.fillText('No entries in this range.', margin, yy + 16); }
       setFont(c, 7.5); c.fillStyle = MUTED;
       c.fillText('Created with JiksChrono', margin, h - 30);
-      var right = stamp + ' | ' + (pi + 1) + '/' + plan.length;
+      var right = stamp + ' | ' + pageNo + '/' + pageCount;
       c.fillText(right, w - margin - c.measureText(right).width, h - 30);
     } };
   });
@@ -542,8 +591,9 @@ function pptxSlides(r, accentHex) {
   title.push(t(1.1, 4.9, 11.0, 0.6, r.entries.length + ' entries · ' + r.clientCount + ' clients · ' + r.decimalHours(r.totalMinutes) + ' decimal hours', 16, false, MUTED));
   slides.push(title);
   if (r.entries.length) {
-    var groups = r.prefs.breakdownByProject ? r.byProject() : r.byClient();
-    var s = [t(0.6, 0.4, 12.0, 0.7, r.prefs.breakdownByProject ? 'Hours by project' : 'Hours by client', 28, true, accent)];
+    var split = r.prefs.breakdownByProject || perProject(r.d).length > 0;
+    var groups = split ? r.byProject() : r.byClient();
+    var s = [t(0.6, 0.4, 12.0, 0.7, split ? 'Hours by project' : 'Hours by client', 28, true, accent)];
     var shown = groups.slice(0, 8), max = Math.max(1, Math.max.apply(null, shown.map(function (g) { return g.minutes; }))), y = 1.4;
     shown.forEach(function (g) {
       var barW = 5.2 * g.minutes / max;
@@ -553,16 +603,20 @@ function pptxSlides(r, accentHex) {
     });
     slides.push(s);
   }
-  var pages = Math.ceil(r.entries.length / ROWS);
+  var projects = perProject(r.d);
+  (projects.length ? projects : [r]).forEach(function (pr) {
+  var pages = Math.ceil(pr.entries.length / ROWS);
+  var logTitle = pr.projectName ? pr.projectName + ' · ' + JC.formatMinutes(pr.totalMinutes) : 'Timesheet log';
   for (var i = 0; i < pages; i++) {
-    var chunk = r.entries.slice(i * ROWS, (i + 1) * ROWS);
+    var chunk = pr.entries.slice(i * ROWS, (i + 1) * ROWS);
     var header = ['Date', 'Client', 'Project', 'Hours'].concat(r.prefs.includeEarnings ? ['Earnings'] : []);
     var rows = chunk.map(function (e) {
       return [JC.formatDateShort(e.date), JC.clientName(r.d, e.clientId), JC.projectName(r.d, e.projectId), JC.formatMinutes(JC.minutes(r.d, e))].concat(r.prefs.includeEarnings ? [r.money(JC.earnings(r.d, e))] : []);
     });
-    slides.push([t(0.5, 0.35, 12.3, 0.7, pages > 1 ? 'Timesheet log (' + (i + 1) + ' of ' + pages + ')' : 'Timesheet log', 26, true, accent),
+    slides.push([t(0.5, 0.35, 12.3, 0.7, pages > 1 ? logTitle + ' (' + (i + 1) + ' of ' + pages + ')' : logTitle, 26, true, accent),
       { t: 'table', x: 0.5, y: 1.2, widths: r.prefs.includeEarnings ? [2.0, 3.2, 3.9, 1.6, 1.6] : [2.2, 3.8, 4.6, 1.7], header: header, rows: rows, accent: accent }]);
   }
+  });
   return slides;
 }
 function slidePage(shapes, i) {
@@ -811,7 +865,12 @@ function buildExport(d) {
       case 'CSV': { var csv = buildCsv(r); file.pages = [{ label: 'File', args: [], lines: csv.replace(/\r/g, '').split('\n') }]; file.make = function () { return Promise.resolve(new Blob(['﻿' + csv], { type: info.mime })); }; break; }
       case 'TXT': { var txt = buildTxt(r); file.pages = [{ label: 'File', args: [], lines: txt.split('\n') }]; file.make = function () { return Promise.resolve(new Blob([txt], { type: info.mime })); }; break; }
       case 'XLSX': file.pages = xlsxSheets(r).map(function (m) { return { label: 'Sheet: {0}', args: [m.name], html: xlsxPreviewHtml(m) }; }); file.lookAlike = true; file.make = function () { return Promise.resolve(buildXlsx(r)); }; break;
-      case 'PDF': { var pp = reportPdfPages(r, accent); file.pages = pp; file.make = function () { return pagesToPdf(pp, name); }; break; }
+      case 'PDF': {
+        // Each project of the client starts on a new page, with its own table and totals.
+        var projects = perProject(part[1]);
+        var pp = projects.length ? [].concat.apply([], projects.map(function (pr) { return reportPdfPages(pr, accent); })) : reportPdfPages(r, accent);
+        pp.forEach(function (pg, i) { pg.num = i + 1; pg.total = pp.length; pg.args = [i + 1]; });
+        file.pages = pp; file.make = function () { return pagesToPdf(pp, name); }; break; }
       case 'PNG': { var pg = pngPage(r, accent); file.pages = [pg]; file.make = function () { return new Promise(function (res) { renderPage(pg, pg.w).toBlob(res, 'image/png'); }); }; break; }
       case 'PPTX': { var slides = pptxSlides(r, accent); file.pages = slides.map(slidePage); file.lookAlike = true; file.make = function () { return buildPptx(slides, name); }; break; }
     }

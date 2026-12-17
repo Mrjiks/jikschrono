@@ -466,8 +466,8 @@ function openShiftEditor(shiftId, presetDate) {
     if (existing && JC.ShiftOps.unloggedPast(S, Date.now()).some(function (x) { return x.id === existing.id; })) {
       html += accentBtn('Log as worked', function () {
         if (JSON.stringify(st.s) !== JSON.stringify(existing)) saveShift(st.s);
-        var id = logShifts([st.s.id]);
-        if (id) openEntryEditor(id); else closeSheet();
+        closeSheet();
+        logShifts([st.s.id]);
       }, 'plus', 'w-full');
     }
     if (existing) html += ghostBtn('Delete shift', function () {
